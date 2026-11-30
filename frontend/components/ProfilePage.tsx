@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
   Platform,
   ActivityIndicator,
   Alert,
@@ -39,11 +38,18 @@ import { LocationPicker } from './LocationPicker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { API_URL, authHeaders } from '@/config/apiClient';
+import { useLayout, gridColumns } from '@/hooks/useLayout';
 
-const { width } = Dimensions.get('window');
+// Must match styles.scrollContent paddingHorizontal and styles.closetGrid gap.
+const CONTENT_PADDING = 20;
+const GRID_GAP = 16;
 
 export function ProfilePage() {
   const insets = useSafeAreaInsets();
+  const { width } = useLayout();
+  const columns = gridColumns(width - CONTENT_PADDING * 2);
+  // Floor to whole pixels so rounding never pushes the last card onto the next row.
+  const closetItemWidth = Math.floor((width - CONTENT_PADDING * 2 - GRID_GAP * (columns - 1)) / columns);
   const router = useRouter();
   const { user, login, isDarkMode, setDarkMode } = useAppStore();
   const { signOut } = useAuth();
@@ -356,7 +362,7 @@ export function ProfilePage() {
                 return (
                   <TouchableOpacity
                     key={item.id || index}
-                    style={[styles.closetItem, dk && { backgroundColor: '#2B2B2B', borderColor: 'rgba(255,255,255,0.05)' }]}
+                    style={[styles.closetItem, { width: closetItemWidth }, dk && { backgroundColor: '#2B2B2B', borderColor: 'rgba(255,255,255,0.05)' }]}
                     activeOpacity={0.8}
                     onPress={() => item.id && router.push({ pathname: '/item/[id]', params: { id: item.id } })}
                   >
@@ -426,6 +432,10 @@ const styles = StyleSheet.create({
   // Modal
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalSheet: {
+    // Modals cover the whole window, outside the app column: keep the sheet phone-sized on desktop.
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
@@ -527,7 +537,7 @@ const styles = StyleSheet.create({
   countText: { fontSize: 8, fontWeight: '900', color: '#5A2D82', letterSpacing: 1 },
   closetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   closetItem: {
-    width: (width - 48 - 16) / 2, marginBottom: 24, backgroundColor: '#FFF', borderRadius: 24, overflow: 'hidden',
+    marginBottom: 24, backgroundColor: '#FFF', borderRadius: 24, overflow: 'hidden',
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 3,
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)',
   },

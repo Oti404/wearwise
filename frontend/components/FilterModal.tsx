@@ -6,12 +6,10 @@ import {
   TouchableOpacity,
   ScrollView,
   Modal,
-  Dimensions,
   Platform,
 } from 'react-native';
 import { X, Check, SlidersHorizontal, MapPin } from 'lucide-react-native';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface FilterState {
   modes: string[];
@@ -207,7 +205,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF7F2',
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
-    height: SCREEN_HEIGHT * 0.85,
+    // Percent of the full-window overlay, so it follows resizes; capped width as a desktop sheet.
+    height: '85%',
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     paddingTop: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -10 },

@@ -9,6 +9,7 @@ import 'react-native-reanimated';
 import { API_URL, getAuthToken, clearAuthToken } from '@/config/apiClient';
 import { useAppStore } from '@/store/useAppStore';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { APP_COLUMN_WIDTH, WIDE_COLUMN_WIDTH, ColumnWidthContext } from '@/hooks/useLayout';
 import { useFonts, Quicksand_400Regular, Quicksand_500Medium, Quicksand_700Bold } from '@expo-google-fonts/quicksand';
 import { Mali_400Regular, Mali_500Medium, Mali_600SemiBold, Mali_700Bold } from '@expo-google-fonts/mali';
 import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
@@ -59,12 +60,35 @@ const loadingStyles = StyleSheet.create({
   },
 });
 
+const WIDE_ROUTES = new Set(['profile', 'network']);
+
+const columnStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: '#EFE9E1',
+  },
+  backdropDark: {
+    backgroundColor: '#0B0B10',
+  },
+  column: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    overflow: 'hidden',
+    // Only visible when the window is wider than the column; separates the app from the backdrop.
+    ...(Platform.OS === 'web' ? ({ boxShadow: '0px 0px 40px rgba(90,45,130,0.08)' } as any) : {}),
+  },
+});
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const { isLoggedIn, login, logout, _hasHydrated } = useAppStore();
+  const { isLoggedIn, login, logout, _hasHydrated, isDarkMode } = useAppStore();
   const segments = useSegments();
   const router = useRouter();
   const navigationState = useRootNavigationState();
+  // Grid screens (profile, other users' closets, network) use a wider column on desktop.
+  const isWideScreen = WIDE_ROUTES.has(segments[segments.length - 1] as string) || segments[0] === 'user';
+  const columnWidth = isWideScreen ? WIDE_COLUMN_WIDTH : APP_COLUMN_WIDTH;
 
   // Blur the focused element on navigation: avoids the browser's `aria-hidden` focus warning
   useEffect(() => {
@@ -198,12 +222,19 @@ export default function RootLayout() {
             }
           `}</style>
         )}
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="login" />
-          <Stack.Screen name="register" />
-          <Stack.Screen name="add-item" />
-        </Stack>
+        {/* On wide screens the app renders in a centred column instead of stretching edge to edge */}
+        <View style={[columnStyles.backdrop, isDarkMode && columnStyles.backdropDark]}>
+          <ColumnWidthContext.Provider value={columnWidth}>
+            <View style={[columnStyles.column, { maxWidth: columnWidth }]}>
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="login" />
+                <Stack.Screen name="register" />
+                <Stack.Screen name="add-item" />
+              </Stack>
+            </View>
+          </ColumnWidthContext.Provider>
+        </View>
         <StatusBar style="auto" />
       </ThemeProvider>
     </SafeAreaProvider>

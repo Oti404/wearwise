@@ -5,15 +5,14 @@ import {
   Image,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
   Platform,
 } from 'react-native';
 import { Heart, X, MapPin, ShoppingBag } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { ClothingItem } from "@/hooks/useClothes";
+import { useLayout } from "@/hooks/useLayout";
 import { LinearGradient } from 'expo-linear-gradient';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface SwipeCardProps {
   item: ClothingItem;
@@ -23,6 +22,7 @@ interface SwipeCardProps {
 
 const SwipeCard = ({ item, cardWidth, cardHeight }: SwipeCardProps) => {
   const router = useRouter();
+  const { width: columnWidth } = useLayout();
 
   if (!item) return null;
 
@@ -31,7 +31,7 @@ const SwipeCard = ({ item, cardWidth, cardHeight }: SwipeCardProps) => {
     : 'https://placehold.co/400x711/png';
   const imageSource = typeof imageUrl === 'string' ? { uri: imageUrl } : imageUrl;
 
-  const W = cardWidth ?? SCREEN_WIDTH - 32;
+  const W = cardWidth ?? columnWidth - 32;
   const H = cardHeight ?? W * (16 / 9);
 
   const isBuy = item.mode === 'sell';

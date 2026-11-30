@@ -7,11 +7,9 @@ import {
   TextInput,
   ActivityIndicator,
   Modal,
-  Dimensions,
 } from 'react-native';
 import { X, Search, MapPin, Check } from 'lucide-react-native';
 
-const { width } = Dimensions.get('window');
 
 interface LocationPickerProps {
   visible: boolean;

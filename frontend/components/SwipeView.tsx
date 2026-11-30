@@ -6,7 +6,6 @@ import { useFollow } from '@/hooks/useFollow';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Modal,
   Platform,
   StyleSheet,
@@ -22,13 +21,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FilterModal, { FilterState } from "./FilterModal";
 import RadiusSelector from "./RadiusSelector";
 import SwipeCard from "./SwipeCard";
+import { useLayout } from "@/hooks/useLayout";
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-
-// 16:9 portrait card: height/width = 16/9
 const CARD_HORIZONTAL_MARGIN = 16;
-const CARD_WIDTH = SCREEN_WIDTH - CARD_HORIZONTAL_MARGIN * 2;
-const CARD_HEIGHT = CARD_WIDTH * (16 / 9);
+const CARD_VERTICAL_MARGIN = 10;
+// Cards never get wider than 3:4 (width:height), so short desktop windows don't produce squat cards.
+const MAX_CARD_ASPECT = 0.75;
 
 const SwipeView = () => {
   const insets = useSafeAreaInsets();
@@ -55,6 +53,13 @@ const SwipeView = () => {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [deckKey, setDeckKey] = useState(0);
   const [availableHeight, setAvailableHeight] = useState(0);
+  const { width: columnWidth } = useLayout();
+  const compactHeader = columnWidth < 400;
+  // Fill the space between header and navigation; before it is measured, assume a 9:16 card.
+  const cardHeight = availableHeight
+    ? availableHeight - CARD_VERTICAL_MARGIN * 2
+    : (columnWidth - CARD_HORIZONTAL_MARGIN * 2) * (16 / 9);
+  const cardWidth = Math.min(columnWidth - CARD_HORIZONTAL_MARGIN * 2, cardHeight * MAX_CARD_ASPECT);
   const [filterVisible, setFilterVisible] = useState(false);
   const [radiusVisible, setRadiusVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
@@ -178,7 +183,7 @@ const SwipeView = () => {
       </View>
 
       {/* ─── HEADER (STATIC, ABOVE CARDS) ─── */}
-      <View style={styles.header}>
+      <View style={[styles.header, compactHeader && styles.headerCompact]}>
         {/* Row 0: Discover | Community Toggle */}
         <View style={styles.toggleRow}>
           <TouchableOpacity 
@@ -199,11 +204,11 @@ const SwipeView = () => {
 
         {/* Row 1: Title + All Action Icons */}
         <View style={styles.topRow}>
-          <Text style={[styles.titleText, dk && { color: '#FFFFFF' }]} numberOfLines={1}>
+          <Text style={[styles.titleText, compactHeader && styles.titleTextCompact, dk && { color: '#FFFFFF' }]} numberOfLines={1}>
             {viewMode === 'swipe' ? 'For You' : 'Recent Feed'}
           </Text>
 
-          <View style={styles.headerActionBox}>
+          <View style={[styles.headerActionBox, compactHeader && styles.headerActionBoxCompact]}>
             <TouchableOpacity
               style={[styles.iconCircleBtn, dk && { backgroundColor: '#2B2B2B', borderColor: 'rgba(255,255,255,0.06)' }, searchVisible && styles.iconCircleBtnActive]}
               onPress={() => { setSearchVisible(v => !v); if (searchVisible) setSearchQuery(''); }}
@@ -319,8 +324,8 @@ const SwipeView = () => {
               renderCard={(card: ClothingItem) => (
                 <SwipeCard
                   item={card}
-                  cardWidth={CARD_WIDTH}
-                  cardHeight={availableHeight ? availableHeight - 20 : CARD_HEIGHT}
+                  cardWidth={cardWidth}
+                  cardHeight={cardHeight}
                 />
               )}
               onSwipedLeft={(index: number) => {
@@ -338,8 +343,16 @@ const SwipeView = () => {
               disableBottomSwipe
               outputRotationRange={['15deg', '0deg', '-15deg']}
               containerStyle={styles.swiperContainer}
-              cardVerticalMargin={10}
-              cardHorizontalMargin={CARD_HORIZONTAL_MARGIN}
+              cardVerticalMargin={CARD_VERTICAL_MARGIN}
+              // The library sizes cards and swipe thresholds from the whole window; override both
+              // so cards fit the app column and a swipe needs the same effort on every screen size.
+              // The container spans the column, so centring is done through `left`.
+              cardStyle={{ left: (columnWidth - cardWidth) / 2, width: cardWidth, height: cardHeight }}
+              horizontalThreshold={cardWidth / 4}
+              overlayOpacityHorizontalThreshold={cardWidth / 4}
+              inputRotationRange={[-cardWidth / 2, 0, cardWidth / 2]}
+              inputCardOpacityRangeX={[-cardWidth / 2, -cardWidth / 3, 0, cardWidth / 3, cardWidth / 2]}
+              inputOverlayLabelsOpacityRangeX={[-cardWidth / 3, -cardWidth / 4, 0, cardWidth / 4, cardWidth / 3]}
               overlayLabels={{
                 left: {
                   element: (
@@ -538,6 +551,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  // Narrow phones: five 44 px buttons leave little room, so the title and spacing shrink instead.
+  headerCompact: {
+    paddingHorizontal: 14,
+  },
+  titleTextCompact: {
+    fontSize: 21,
+  },
+  headerActionBoxCompact: {
+    gap: 5,
+  },
   iconCircleBtn: {
     width: 44,
     height: 44,
@@ -628,6 +651,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   radiusSheet: {
+    // Modals cover the whole window, outside the app column: keep the sheet phone-sized on desktop.
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     backgroundColor: '#FAF7F2',
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
@@ -717,7 +744,6 @@ const styles = StyleSheet.create({
   },
   swiperContainer: {
     backgroundColor: 'transparent',
-    ...(Platform.OS === 'web' ? { width: CARD_WIDTH, height: CARD_HEIGHT, alignSelf: 'center' as any } : {}),
   },
 
   // ── Action Row ────────────────────────────────────────────────────
