@@ -4,6 +4,7 @@ const { db } = require('../drizzle/db');
 const { notifications, users } = require('../drizzle/schema');
 const { eq, desc, lt, and } = require('drizzle-orm');
 const AppError = require('../middlewares/AppError');
+const { MAX_PAGE_SIZE } = require('../validators/querySchemas');
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -12,7 +13,7 @@ const DEFAULT_PAGE_SIZE = 10;
  * authUid comes from the verified token, never from user input.
  */
 async function getNotificationsPage(authUid, { cursor, limit = DEFAULT_PAGE_SIZE } = {}) {
-  const pageSize = Math.min(parseInt(limit, 10) || DEFAULT_PAGE_SIZE, 50);
+  const pageSize = Math.min(parseInt(limit, 10) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
 
   try {
     const targetUser = await db.query.users.findFirst({

@@ -5,9 +5,10 @@ const clothesController = require('../controllers/clothesController');
 const verifyToken = require('../middlewares/verifyToken');
 const validate = require('../middlewares/validate');
 const { createClothesSchema } = require('../validators/clothesSchemas');
+const { clothesFeedQuerySchema } = require('../validators/querySchemas');
 
 // GET /clothes?cursor=&limit=10&excludeUser= – public, paginated
-router.get('/clothes', clothesController.getClothes);
+router.get('/clothes', validate(clothesFeedQuerySchema, 'query'), clothesController.getClothes);
 
 // GET /clothes/:id – public
 router.get('/clothes/:id', clothesController.getClothesById);

@@ -4,12 +4,13 @@
  * validate – Zod schema validation middleware factory.
  *
  * Usage: router.post('/path', validate(myZodSchema), controller)
+ *        router.get('/path', validate(myQuerySchema, 'query'), controller)
  *
- * Validates req.body against the provided Zod schema.
+ * Validates req[source] (body by default) against the provided Zod schema.
  * On failure, returns 400 with structured error details.
  */
-const validate = (schema) => (req, res, next) => {
-  const result = schema.safeParse(req.body);
+const validate = (schema, source = 'body') => (req, res, next) => {
+  const result = schema.safeParse(req[source]);
 
   if (!result.success) {
     const errors = result.error.errors.map((e) => ({
@@ -23,8 +24,8 @@ const validate = (schema) => (req, res, next) => {
     });
   }
 
-  // Attach parsed (and potentially transformed) data back to req.body
-  req.body = result.data;
+  // Attach parsed (and potentially transformed) data back, so controllers only see validated values
+  req[source] = result.data;
   next();
 };
 

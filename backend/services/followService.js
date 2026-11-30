@@ -4,6 +4,10 @@ const { db } = require('../drizzle/db');
 const { users, follows, clothes, clothingImages, notifications } = require('../drizzle/schema');
 const { eq, and, ne, desc, lt, inArray, notInArray, sql } = require('drizzle-orm');
 const AppError = require('../middlewares/AppError');
+const { MAX_PAGE_SIZE } = require('../validators/querySchemas');
+
+// Defence in depth: services never exceed the cap even if a route skips its query schema.
+const pageSizeOf = (limit, fallback) => Math.min(parseInt(limit, 10) || fallback, MAX_PAGE_SIZE);
 
 /**
  * Get the SQL user row by auth UID.
@@ -190,7 +194,7 @@ async function getSuggestedUsers(authUid, limit = 20) {
             ? (table) => notInArray(table.id, excludeIds)
             : undefined,
         orderBy: [desc(users.followersCount)],
-        limit: parseInt(limit, 10) || 20,
+        limit: pageSizeOf(limit, 20),
     });
 
     // Get a preview image for each user
@@ -224,7 +228,7 @@ async function getSuggestedUsers(authUid, limit = 20) {
  * Get the items feed from users that authUid follows.
  */
 async function getFollowingFeed(authUid, cursor, limit = 10) {
-    const pageSize = parseInt(limit, 10) || 10;
+    const pageSize = pageSizeOf(limit, 10);
 
     const currentUser = await db.query.users.findFirst({
         where: eq(users.authUid, authUid),
@@ -336,7 +340,8 @@ async function getPublicProfile(userId) {
  * Search users by name.
  */
 async function searchUsers(query, limit = 20) {
-    const searchTerm = `%${query.toLowerCase()}%`;
+    // Escape LIKE wildcards so a search for "%" or "_" matches literally instead of every user.
+    const searchTerm = `%${query.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
 
     const results = await db.execute(
         // Name only: matching on email would let anyone probe which addresses have accounts.
@@ -344,7 +349,7 @@ async function searchUsers(query, limit = 20) {
             FROM users
             WHERE LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE ${searchTerm}
             ORDER BY followers_count DESC
-            LIMIT ${parseInt(limit, 10) || 20}`
+            LIMIT ${pageSizeOf(limit, 20)}`
     );
 
     return results.map(u => ({
