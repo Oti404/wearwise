@@ -57,7 +57,7 @@ The browser only talks to nginx. The API, database and AI engine are reachable o
 ## Documentation
 
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md): local development, tests, deployment, troubleshooting
-- [deploy/README.md](./deploy/README.md): step-by-step production deployment (Google Cloud free tier + HTTPS)
+- [deploy/README.md](./deploy/README.md): production deployment on wearwise.otnielcodes.com (logs, rollback, demo data)
 - [ARCHITECTURE.md](./ARCHITECTURE.md): system design, module contracts, data flow
 - [CODING_STANDARDS.md](./CODING_STANDARDS.md): coding rules
 - [CLAUDE.md](./CLAUDE.md): workflow rules for AI assistants
