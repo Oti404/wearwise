@@ -55,8 +55,10 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
     <html>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
       <style>
         body { margin: 0; padding: 0; }
         #map { height: 100vh; width: 100vw; }
@@ -125,7 +127,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   // Listen for messages from iframe
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      if (event.data.type === 'ready') {
+      // Only trust messages from our own map iframe, not from any other window or extension.
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+      if (event.data?.type === 'ready') {
         if (iframeRef.current) {
           iframeRef.current.contentWindow.postMessage({
             type: 'init',
@@ -133,8 +137,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
             longitude: coords.longitude
           }, '*');
         }
-      } else if (event.data.type === 'onLocationChange') {
+      } else if (event.data?.type === 'onLocationChange') {
         const { latitude, longitude } = event.data;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
         setCoords({ latitude, longitude });
         reverseGeocode(latitude, longitude);
       }
@@ -257,8 +262,11 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
           {/* Interactive Leaflet Map via iframe */}
           <View style={styles.mapPreview}>
+             {/* sandbox without allow-same-origin: the third-party map script runs in an opaque
+                 origin and cannot read the app's storage (where the session token lives). */}
              <iframe
                ref={iframeRef}
+               sandbox="allow-scripts"
                title="Interactive Map"
                width="100%"
                height="100%"
