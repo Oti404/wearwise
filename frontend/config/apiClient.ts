@@ -24,10 +24,13 @@ export const errorMessage = (result: any, fallback: string): string =>
 
 /**
  * Uploads one local image (picker URI) to the backend and returns its public URL.
+ * The backend checks every image with the AI engine: listing photos must show clothing,
+ * avatars only need to pass the safety check.
  */
-export const uploadImage = async (localUri: string): Promise<string> => {
+export const uploadImage = async (localUri: string, kind: 'listing' | 'avatar' = 'listing'): Promise<string> => {
   const blob = await (await fetch(localUri)).blob();
   const form = new FormData();
+  form.append('kind', kind);
   form.append('image', blob, 'image');
 
   const token = await getAuthToken();

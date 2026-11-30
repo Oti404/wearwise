@@ -9,12 +9,15 @@ const { db } = require('../drizzle/db');
 const { clothes, clothingImages, users } = require('../drizzle/schema');
 const { eq, desc, ne, and, lt, or } = require('drizzle-orm');
 const AppError = require('../middlewares/AppError');
+const { MAX_PAGE_SIZE } = require('../validators/querySchemas');
+
+const CLOSET_MAX_ITEMS = 200;
 
 /**
  * GET paginated active clothes feed.
  */
 async function getClothesPage({ excludeUser, cursor, limit = 10 } = {}) {
-    const pageSize = parseInt(limit, 10) || 10;
+    const pageSize = Math.min(parseInt(limit, 10) || 10, MAX_PAGE_SIZE);
 
     try {
         const results = await db.query.clothes.findMany({
@@ -116,6 +119,8 @@ async function getUserCloset(authUid) {
         ),
         with: { images: true },
         orderBy: [desc(clothes.createdAt)],
+        // Public endpoint without pagination: bound the response size.
+        limit: CLOSET_MAX_ITEMS,
     });
 
     return results.map(item => ({

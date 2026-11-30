@@ -107,7 +107,7 @@ export default function NetworkScreen() {
           <Search size={18} color={dk ? '#C084FC' : '#9B59B6'} />
           <TextInput
             style={[styles.searchInput, dk && styles.textDark]}
-            placeholder="Search by name or email..."
+            placeholder="Search by name..."
             placeholderTextColor={dk ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'}
             value={searchQuery}
             onChangeText={setSearchQuery}

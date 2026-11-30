@@ -5,7 +5,6 @@ import {
   Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
@@ -24,11 +23,13 @@ import {
 } from 'lucide-react-native';
 import { useClothes, ClothingItem } from '@/hooks/useClothes';
 import { useAppStore } from '@/store/useAppStore';
-
-const { width } = Dimensions.get('window');
+import { useLayout } from '@/hooks/useLayout';
 
 export default function ItemDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { width, height: windowHeight } = useLayout();
+  // Portrait photos, but never taller than ~2/3 of the window so the details stay in view.
+  const imageSize = { width, height: Math.min(width * 1.3, windowHeight * 0.68) };
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { fetchItemDetails, fetchUserRatings, loading, error: apiError } = useClothes();
@@ -142,7 +143,7 @@ export default function ItemDetailsScreen() {
       >
         
         {/* CAROUSEL IMAGINI */}
-        <View style={styles.carouselContainer}>
+        <View style={[styles.carouselContainer, { height: imageSize.height }]}>
           <ScrollView 
             horizontal 
             pagingEnabled 
@@ -153,10 +154,10 @@ export default function ItemDetailsScreen() {
             decelerationRate="fast"
           >
             {displayImages.map((imgUrl, index) => (
-              <View key={index} style={styles.carouselImageContainer}>
+              <View key={index} style={[styles.carouselImageContainer, imageSize]}>
                 <Image
                   source={{ uri: imgUrl }}
-                  style={styles.carouselImage}
+                  style={[styles.carouselImage, imageSize]}
                   resizeMode="cover"
                 />
               </View>
@@ -329,9 +330,9 @@ const styles = StyleSheet.create({
   errorIconBox: { backgroundColor: 'rgba(231, 76, 60, 0.1)', padding: 20, borderRadius: 100, marginBottom: 20 },
   errorTextTitle: { fontSize: 24, fontWeight: '900', color: '#2B2B2B', marginBottom: 8 },
   errorText: { fontSize: 16, color: 'rgba(43, 43, 43, 0.6)', textAlign: 'center', paddingHorizontal: 40, marginBottom: 32 },
-  carouselContainer: { width: '100%', height: width * 1.3, position: 'relative', backgroundColor: '#F0EBE3' },
-  carouselImageContainer: { width: width, height: width * 1.3, justifyContent: 'center', alignItems: 'center' },
-  carouselImage: { width: width, height: width * 1.3 },
+  carouselContainer: { width: '100%', position: 'relative', backgroundColor: '#F0EBE3' },
+  carouselImageContainer: { justifyContent: 'center', alignItems: 'center' },
+  carouselImage: {},
   dotsContainer: {
     position: 'absolute',
     bottom: 24,

@@ -15,6 +15,13 @@ from hybrid_classifier import DEFAULT_BINARY_CHECKPOINT, HybridClothingClassifie
 DEFAULT_TOP_K = 5
 # Matches the backend upload limit; larger files are rejected before decoding.
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+# A small compressed file can declare a huge canvas (a "decompression bomb"): 90 M pixels is
+# ~270 MB once decoded, which a 1 GB server cannot afford for several requests at once.
+# 40 M pixels still covers every phone camera; the header is checked before any pixel is decoded.
+MAX_IMAGE_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+# The models work on 224 px inputs; JPEGs are decoded at a reduced scale no smaller than this.
+DECODE_SIZE = (448, 448)
 
 
 class ClassificationOptions(BaseModel):
@@ -80,8 +87,16 @@ def _classify_image(
 def _load_image_from_bytes(image_bytes: bytes) -> Image.Image:
     try:
         with Image.open(BytesIO(image_bytes)) as opened_image:
+            width, height = opened_image.size
+            if width * height > MAX_IMAGE_PIXELS:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+            # JPEG only: decode directly at 1/2, 1/4 or 1/8 scale, saving memory and CPU.
+            opened_image.draft("RGB", DECODE_SIZE)
             image = opened_image.convert("RGB")
-    except UnidentifiedImageError as exc:
+    except Image.DecompressionBombError as exc:
+        # Raised by Image.open itself for canvases above 2 x MAX_IMAGE_PIXELS.
+        raise HTTPException(status_code=413, detail="Image dimensions are too large.") from exc
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="Invalid or unsupported image.") from exc
     return image
 
@@ -120,16 +135,20 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Clothing Classifier Service", version="0.1.0", lifespan=lifespan)
+# Interactive docs are off: the engine is internal-only and its API surface needs no publishing.
+app = FastAPI(
+    title="Clothing Classifier Service",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 @app.get("/")
 async def root() -> dict[str, str]:
-    return {
-        "message": "WearWise AI Engine is Running",
-        "docs": "/docs",
-        "health": "/health"
-    }
+    return {"message": "WearWise AI Engine is Running", "health": "/health"}
 
 
 @app.get("/health")

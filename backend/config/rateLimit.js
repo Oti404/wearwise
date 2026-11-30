@@ -35,4 +35,18 @@ const uploadLimiter = rateLimit({
   message: { status: 'error', message: 'Too many uploads. Try again in 15 minutes.' },
 });
 
-module.exports = { generalLimiter, writeLimiter, uploadLimiter };
+/**
+ * Per-account limiter for AI analysis – 40 analyses per 15 minutes per signed-in user.
+ * Must run after verifyToken. The per-IP limiters alone can be sidestepped by rotating IPs
+ * with one account; this caps what a single account can spend on the CPU-heavy engine.
+ */
+const aiUserLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user.uid}`,
+  message: { status: 'error', message: 'Too many image analyses. Try again in 15 minutes.' },
+});
+
+module.exports = { generalLimiter, writeLimiter, uploadLimiter, aiUserLimiter };

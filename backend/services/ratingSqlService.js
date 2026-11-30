@@ -83,6 +83,7 @@ async function getUserRatings(userId) {
     return await db.query.ratings.findMany({
         where: eq(ratings.targetUserId, userId),
         orderBy: [desc(ratings.createdAt)],
+        limit: 100,
     });
 }
 

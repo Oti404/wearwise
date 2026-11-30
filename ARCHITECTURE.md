@@ -50,11 +50,11 @@ sequenceDiagram
 - REST + JSON over `/api`. Errors are `{ "status": "error", "message": "..." }` with a meaningful HTTP status.
 - **Auth**: `POST /auth/register`, `POST /auth/login` (`identifier` = email or phone) and `GET /auth/me`. They return a JWT (HS256, 7 days) that the client stores in AsyncStorage (localStorage on web) and sends as `Authorization: Bearer <token>`. Logout only discards the token on the client.
 - **Identity**: the backend always takes the acting user from the token (`req.user.uid`), never from the request body.
-- **Images**: the client uploads each image to `POST /uploads` (multipart field `image`, max 5 MB, JPEG/PNG/WebP, type checked from the file bytes) and receives an absolute URL. Listings then reference those URLs.
+- **Images**: the client uploads each image to `POST /uploads` (multipart field `image`, max 5 MB, JPEG/PNG/WebP, type checked from the file bytes; `kind=avatar` for profile pictures) and receives an absolute URL. Listings then reference those URLs. Before storing, the backend strips metadata (EXIF GPS position, camera data; the JPEG orientation is kept) and runs the AI check: every image must be safe and listing photos must show clothing (422 otherwise). The check fails closed: if the AI engine is down, uploads return 503.
 
 ### Backend ↔ AI Engine
 - Synchronous REST on the internal network: `POST http://ai-engine:7860/classify/file` (multipart `file`) with a 30 s timeout. No auth, because the engine is not reachable from outside.
-- The backend exposes it as `POST /ai/analyze`, which requires login, is rate-limited, has a 5 MB limit and checks the image type. Engine 400/413 responses are passed through; anything else becomes 503.
+- The backend exposes it as `POST /ai/analyze`, which requires login, is rate-limited, has a 5 MB limit and checks the image type. Engine 400/413 responses are passed through; anything else becomes 503. At most 2 analyses run at once (4 more wait), so a burst cannot starve the small VM; results are cached by image hash for 15 min, so the upload check reuses the add-item analysis.
 - The engine's `/health` reports `ready: true` only once both models are loaded. Compose starts the backend only after that.
 
 ### Backend ↔ Database

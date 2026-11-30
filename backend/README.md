@@ -75,11 +75,11 @@ All paths are relative to the API root (`/api` behind nginx). 🔒 = requires `A
 **Media and AI**
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/uploads` 🔒 | Multipart `image` (JPEG/PNG/WebP, ≤ 5 MB) → `{ url }` |
+| POST | `/uploads` 🔒 | Multipart `image` (JPEG/PNG/WebP, ≤ 5 MB) and optional `kind` (`listing` default, or `avatar`) → `{ url }`. Metadata (EXIF GPS etc.) is stripped. The AI engine must rate the image safe, and listing photos must show clothing, otherwise 422; 503 if the engine is unavailable |
 | GET | `/uploads/:file` | Serves stored images (long-lived cache) |
-| POST | `/ai/analyze` 🔒 | Multipart `image` → clothing check + name/category suggestions |
+| POST | `/ai/analyze` 🔒 | Multipart `image` → clothing check + name/category suggestions. At most 2 analyses run at once with 4 queued (`AI_MAX_CONCURRENCY`, `AI_MAX_QUEUE`); beyond that 503 |
 | GET | `/ping` | Health check |
 
-Errors: `{ "status": "error", "message": "..." }`. Rate limits: 200 requests / 15 min per IP overall; 30 for register, login and ratings; 60 for uploads and AI analysis.
+Errors: `{ "status": "error", "message": "..." }`. Rate limits: 200 requests / 15 min per IP overall; 30 for register, login and ratings; 60 for uploads and AI analysis, plus 40 AI analyses / 15 min per account. List endpoints accept `limit` ≤ 50 and an ISO `cursor`; anything else is 400.
 
 More on data and flows: [docs/DATA_FLOW.md](./docs/DATA_FLOW.md).

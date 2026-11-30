@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
   ActivityIndicator,
   Platform,
 } from 'react-native';
@@ -26,16 +25,23 @@ import {
 import { useFollow } from '@/hooks/useFollow';
 import { useClothes, ClothingItem } from '@/hooks/useClothes';
 import { useAppStore } from '@/store/useAppStore';
+import { useLayout, gridColumns } from '@/hooks/useLayout';
+
+// Must match styles.wardrobeSection paddingHorizontal and styles.grid gap.
+const CONTENT_PADDING = 20;
+const GRID_GAP = 16;
 
 type Rating = { rating: number; comment?: string; createdAt?: string; raterName?: string };
 
-const { width } = Dimensions.get('window');
 
 export default function PublicProfileScreen() {
   const { id: targetUserId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const dk = useAppStore((state) => state.isDarkMode);
+  const { width } = useLayout();
+  const columns = gridColumns(width - CONTENT_PADDING * 2);
+  const cardWidth = Math.floor((width - CONTENT_PADDING * 2 - GRID_GAP * (columns - 1)) / columns);
   
   const { fetchPublicProfile, followUser, unfollowUser, checkFollowStatus, loading: followLoading } = useFollow();
   const { fetchUserCloset, fetchUserRatings } = useClothes();
@@ -214,7 +220,7 @@ export default function PublicProfileScreen() {
               {closet.map((item) => (
                 <TouchableOpacity 
                   key={item.id} 
-                  style={[styles.card, dk && styles.cardDark]}
+                  style={[styles.card, { width: cardWidth }, dk && styles.cardDark]}
                   onPress={() => router.push(`/item/${item.id}`)}
                 >
                   <Image 
@@ -313,7 +319,7 @@ const styles = StyleSheet.create({
   wardrobeSection: { paddingHorizontal: 20 },
   wardrobeHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  card: { width: (width - 40 - 16) / 2, backgroundColor: '#FFF', borderRadius: 24, padding: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  card: { backgroundColor: '#FFF', borderRadius: 24, padding: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   cardDark: { backgroundColor: '#2B2B2B' },
   cardIdmg: { width: '100%', height: 180, borderRadius: 18, backgroundColor: '#EEE' },
   cardBadges: { position: 'absolute', top: 16, right: 16, flexDirection: 'row', gap: 4 },

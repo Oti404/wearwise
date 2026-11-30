@@ -48,7 +48,7 @@ export const useUser = () => {
     setLoading(true);
     setError(null);
     try {
-      const downloadUrl = await uploadImage(localUri);
+      const downloadUrl = await uploadImage(localUri, 'avatar');
       return await updateProfile(uid, { avatarUrl: downloadUrl });
     } catch (err: any) {
       setError(err.message);
