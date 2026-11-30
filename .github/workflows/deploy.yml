@@ -44,7 +44,7 @@ jobs:
             file: ai_engine/Dockerfile
     steps:
       # lfs: true — the AI image needs the real model checkpoint, not its LFS pointer.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           lfs: true
       - uses: docker/setup-buildx-action@v3
@@ -72,7 +72,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Deploy to the server
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
