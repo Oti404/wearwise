@@ -1,0 +1,91 @@
+# WearWise on the shared otnielcodes server (wearwise.otnielcodes.com).
+# The deploy workflow sends this file to the server, which validates it (no published ports, no builds,
+# no host mounts) and starts it with the images built for this commit. The root docker-compose.yml stays
+# the local development stack.
+#
+# Network layout: only the frontend (nginx) joins the shared caddy_default network, so the central Caddy
+# can reach it as wearwise-frontend:8080. The backend, AI engine and database live on the project's
+# internal network only; nginx proxies /api to the backend from inside it.
+# Secrets live on the server in /srv/projects/wearwise/app.env (template: deploy/app.env.example).
+# TAG (the commit SHA) is written by the server's deploy script.
+name: wearwise
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    env_file: [app.env]
+    environment:
+      POSTGRES_DB: wearwise
+      POSTGRES_USER: wearwise
+    # Low-memory settings: the server is shared with other projects and the AI engine.
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "effective_cache_size=128MB", "-c", "work_mem=2MB",
+              "-c", "maintenance_work_mem=32MB", "-c", "max_connections=30"]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wearwise -d wearwise"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  ai-engine:
+    image: ghcr.io/oti404/wearwise-ai-engine:${TAG:?TAG is set by the deploy script}
+    restart: unless-stopped
+    environment:
+      # One vCPU: more threads only add memory and contention.
+      OMP_NUM_THREADS: "1"
+    security_opt: [no-new-privileges:true]
+    networks: [internal]
+
+  backend:
+    image: ghcr.io/oti404/wearwise-backend:${TAG:?TAG is set by the deploy script}
+    restart: unless-stopped
+    env_file: [app.env]
+    environment:
+      PUBLIC_API_URL: https://wearwise.otnielcodes.com/api
+      ALLOWED_ORIGINS: https://wearwise.otnielcodes.com
+      AI_ENGINE_URL: http://ai-engine:7860
+      # Caddy + nginx in front of the backend.
+      TRUST_PROXY: "2"
+      DB_POOL_MAX: "5"
+      # One vCPU: run one AI analysis at a time; the rest wait in the backend's queue.
+      AI_MAX_CONCURRENCY: "1"
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      ai-engine:
+        condition: service_healthy
+    networks:
+      internal:
+        # nginx proxies to this unique name: on caddy_default other projects also run a service called "backend".
+        aliases: [wearwise-backend]
+
+  frontend:
+    image: ghcr.io/oti404/wearwise-frontend:${TAG:?TAG is set by the deploy script}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      internal:
+      caddy_default:
+        aliases: [wearwise-frontend]
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  internal:
+    internal: true
+  caddy_default:
+    external: true
