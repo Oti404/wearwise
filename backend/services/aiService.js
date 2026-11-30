@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const axios = require('axios');
 const FormData = require('form-data');
 const AppError = require('../middlewares/AppError');
@@ -69,4 +70,50 @@ async function analyzeImage(buffer, filename, mimetype) {
   }
 }
 
-module.exports = { analyzeImage };
+// The add-item screen analyses each photo for prefill, then uploads the same bytes, and the upload
+// is checked again server-side. Remembering recent results by content hash keeps that to one
+// inference per photo. Bounded in size and age, so memory use stays small.
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 500;
+const resultCache = new Map();
+
+const hashOf = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
+
+function cacheGet(key) {
+  const hit = resultCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt < Date.now()) {
+    resultCache.delete(key);
+    return null;
+  }
+  return hit.result;
+}
+
+function cacheSet(key, result) {
+  if (resultCache.size >= CACHE_MAX_ENTRIES) {
+    // Maps iterate in insertion order, so the first key is the oldest entry.
+    resultCache.delete(resultCache.keys().next().value);
+  }
+  resultCache.set(key, { result, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+const MIME_BY_EXT = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+/**
+ * Classify an image, reusing the result if the same bytes were classified recently.
+ *
+ * @param {Buffer} buffer Image bytes as sent by the client (the cache key)
+ * @param {'jpg'|'png'|'webp'} ext Type detected from the magic bytes
+ * @param {Buffer} [engineBuffer] Bytes to send on a cache miss (e.g. without metadata); defaults to `buffer`
+ */
+async function classifyImage(buffer, ext, engineBuffer = buffer) {
+  const key = hashOf(buffer);
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const result = await analyzeImage(engineBuffer, `image.${ext}`, MIME_BY_EXT[ext]);
+  cacheSet(key, result);
+  return result;
+}
+
+module.exports = { analyzeImage, classifyImage };
