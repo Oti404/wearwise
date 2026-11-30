@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -46,81 +46,6 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   
   const iframeRef = useRef<any>(null);
   const isMapInitialized = useRef(false);
-
-  // Memoize map HTML so it doesn't change and cause iframe reloads
-  const mapHtml = useMemo(() => `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-      <style>
-        body { margin: 0; padding: 0; }
-        #map { height: 100vh; width: 100vw; }
-        .center-marker {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -100%);
-          z-index: 1000;
-          pointer-events: none;
-        }
-        .marker-icon {
-          width: 40px;
-          height: 40px;
-          filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
-        }
-      </style>
-    </head>
-    <body>
-      <div id="map"></div>
-      <div class="center-marker">
-         <svg class="marker-icon" viewBox="0 0 24 24" fill="#F4C542" stroke="#5A2D82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-           <circle cx="12" cy="10" r="3" fill="#5A2D82"></circle>
-         </svg>
-      </div>
-      <script>
-        let map;
-        function initMap(lat, lon) {
-          if (map) return;
-          map = L.map('map', {
-            zoomControl: false,
-            attributionControl: false
-          }).setView([lat, lon], 15);
-
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
-
-          map.on('moveend', function() {
-            const center = map.getCenter();
-            window.parent.postMessage({
-              type: 'onLocationChange',
-              latitude: center.lat,
-              longitude: center.lng
-            }, '*');
-          });
-        }
-
-        window.addEventListener('message', function(event) {
-          if (event.data.type === 'init') {
-            initMap(event.data.latitude, event.data.longitude);
-          } else if (event.data.type === 'setCenter') {
-            if (!map) initMap(event.data.latitude, event.data.longitude);
-            // flyTo preserves current zoom if we don't pass a second argument
-            // but here we want to either move to the searched location or just center
-            map.flyTo([event.data.latitude, event.data.longitude], map.getZoom());
-          }
-        });
-
-        // Notify parent that we are ready to receive the init message
-        window.parent.postMessage({ type: 'ready' }, '*');
-      </script>
-    </body>
-    </html>
-  `, []);
 
   // Listen for messages from iframe
   useEffect(() => {
@@ -261,7 +186,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
           {/* Interactive Leaflet Map via iframe */}
           <View style={styles.mapPreview}>
              {/* sandbox without allow-same-origin: the third-party map script runs in an opaque
-                 origin and cannot read the app's storage (where the session token lives). */}
+                 origin and cannot read the app's storage (where the session token lives).
+                 A real file (public/map.html) instead of srcDoc: OpenStreetMap blocks tile requests
+                 without a Referer, and an about:srcdoc document sends none. */}
              <iframe
                ref={iframeRef}
                sandbox="allow-scripts"
@@ -269,7 +196,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                width="100%"
                height="100%"
                style={{ border: 0, borderRadius: 32 }}
-               srcDoc={mapHtml}
+               src="/map.html"
              />
           </View>
 
