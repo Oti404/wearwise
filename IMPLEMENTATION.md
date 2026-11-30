@@ -291,3 +291,63 @@ Each item is at least one commit. The app runs locally after Step 3 (`docker com
 - [C] Still open: `middlewares/security.js` is unused and requires packages that are not installed; `CODING_STANDARDS.md` requires `deleted_at` on all tables, none has it.
 - [C] FIXED: checkout claimed items with read-then-update, so simultaneous buyers could all succeed (reproduced: one item sold 6–9 times out of 10 parallel checkouts). Now a single conditional `UPDATE … WHERE status = 'active' AND user_id <> buyer` per item; buying your own item is rejected; duplicate cart ids are de-duplicated; malformed ids return 400. Tests: `tests/integration/checkout.test.js`.
 - The live Render/HF/Supabase deployment will drift from the code and should be shut down once the VPS is live.
+
+---
+
+# [C] Pre-Launch Audit — Responsive UI, AI and Database Security (2026-11-30)
+Status: **DONE for steps 1–4 (2026-11-30); step 5 (off-site backups) and D3 (least-privileged DB role) open.** Findings came from reading the code; UI findings were confirmed with screenshots.
+
+## Findings
+| # | Area | Finding | Severity |
+|---|------|---------|----------|
+| S1 | UI | `Dimensions.get('window')` is read once at module load in 7 files (`SwipeView`, `SwipeCard`, `ProfilePage`, `FilterModal`, `LocationPicker`, `item/[id]`, `user/[id]`). On desktop the swipe card and profile grid scale to the full browser width; nothing reacts to window resize or rotation | High (UX) |
+| S2 | UI | `BottomNav` is capped at 448 px while the content is full width, so the desktop layout looks inconsistent | Medium |
+| A1 | AI | The `is_safe` / `is_clothing` check is enforced only in `add-item.tsx`. `POST /uploads` + `POST /clothes` accept any image, so the content filter can be bypassed with direct API calls | High |
+| A2 | AI | No concurrency limit on AI inference. On a 1 GB e2-micro, a few parallel `/ai/analyze` calls saturate the CPU and time out for everyone | High |
+| A3 | AI | Decompression bomb: a 5 MB PNG can declare ~90 M pixels (~270 MB RGB once decoded). Pillow only raises above ~179 M pixels, so 2–3 such requests can OOM the AI engine | High |
+| A4 | AI | AI rate limit is per IP only (shares the upload limiter); per-account limit missing | Low |
+| A5 | AI | FastAPI `/docs` enabled (internal network only) | Low |
+| D1 | DB | `limit` query parameter is uncapped on `GET /clothes`, notifications, following feed, suggestions and user search: `?limit=1000000` returns the whole table with images (DoS on 1 GB RAM). Invalid `cursor` produces a 500 | High |
+| D2 | DB | `getUserCloset` and `getUserRatings` are unbounded | Low |
+| D3 | DB | The backend connects as the Postgres superuser. No SQL injection was found (all queries are parameterised), but a least-privileged role would limit the blast radius | Medium (post-launch) |
+| D4 | DB | Backups stay on the same VM disk; losing the disk loses the backups | Medium |
+| P1 | Privacy | Uploaded photos keep EXIF metadata, including GPS coordinates of where the photo was taken (often the seller's home) | High |
+| I1 | Infra | No `frame-ancestors` / `X-Frame-Options` (clickjacking); the JWT lives in localStorage, so XSS hardening matters | Medium |
+| I2 | Infra | CORS falls back to `*` when `ALLOWED_ORIGINS` is unset (single-origin setup, so default should be "no cross-origin") | Low |
+
+Already sound: JWT secret enforced (≥32 chars), bcrypt 12, timing-safe login, password hashes isolated, ownership checks with tests, upload type from magic bytes, DB/AI not exposed publicly, `TRUST_PROXY=2` set by `setup.sh`.
+
+## Proposed changes (one commit each, in order)
+1. **Security — backend** (`config/`, `validators/`, `routes/`, `services/`): zod query schemas capping `limit` at 50 and validating `cursor`; AI concurrency gate (max 2 in flight, otherwise 503 "busy"); per-user AI limiter; CORS default `false`; strip EXIF from JPEG/WebP/PNG in `storageService` (byte-level, no new dependency); server-side AI check of uploaded listing images (see open question Q2). Integration tests for each.
+2. **Security — AI engine** (`service.py`): reject images above 40 M pixels before decoding, `Image.draft` for JPEG, disable `/docs`/`/redoc`/`openapi.json`.
+3. **Security — edge** (`deploy/Caddyfile`): `X-Frame-Options DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `Permissions-Policy` (camera/mic/geolocation only as needed).
+4. **Responsive UI** (frontend): replace module-level `Dimensions` with `useWindowDimensions`; shared `useLayout()` hook (breakpoints 600 / 1024); see Q1 for the desktop layout. Verified with screenshots at 375, 768 and 1440 px.
+5. **Backups** (optional): off-site copy of the nightly backup.
+
+## Open questions
+- **Q1 — desktop layout:** (a) centred app column (~480 px feed, wider grids on profile/closet) or (b) full desktop layout (side navigation, multi-column feed)?
+- **Q2 — server-side AI check:** run classification inside `POST /uploads` (simplest, every image checked, +~1–2 s per image on e2-micro) or only on the first/primary image of a listing?
+
+## Decisions (2026-11-30)
+- Q1: **(a)** centred column — 480 px for most screens, 960 px for profile, other users' closets and network.
+- Q2: **every uploaded image** is checked server-side; listing photos must be clothing, every image (avatars too) must be safe.
+
+## [C] Implementation notes
+| Commit | Change |
+|---|---|
+| `436452c` | Query schemas (`validators/querySchemas.js`, `validate(schema, 'query')`): `limit` 1–50, ISO `cursor`, search `q` ≤ 100 chars; services also clamp to 50; LIKE wildcards escaped; closet capped at 200, ratings at 100 |
+| `754800a` | AI gate in `aiService` (2 running, 4 queued, else 503; `AI_MAX_CONCURRENCY`, `AI_MAX_QUEUE`); `aiUserLimiter` 40/15 min per account on `/ai/analyze`; CORS denies other origins unless listed |
+| `7462675` | `POST /uploads` fails closed through the AI check (`kind=avatar` skips only the clothing rule); results cached by SHA-256 for 15 min so the add-item analysis is reused (one inference per photo). Metadata stripped without re-encoding or new dependencies (`services/imageMetadata.js`): JPEG keeps only the Orientation tag, PNG drops text/eXIf chunks, WebP drops EXIF/XMP. Verified on a real JPEG with GPS: GPS and camera data gone, orientation kept |
+| `bb9bf79` | AI engine: > 40 MP rejected with 413 before decoding, JPEG `draft` decoding, docs/OpenAPI disabled; `ai_engine/tests/test_image_loading.py` (run locally: CI does not install torch) |
+| `fe34e8d` | Map iframe `sandbox="allow-scripts"` + SRI on Leaflet (unpkg script could previously read the JWT from localStorage) + `postMessage` source check; Caddy: `frame-ancestors 'none'`, `X-Frame-Options`, `Permissions-Policy`, COOP |
+| `509d93f` | `hooks/useLayout.ts` + `ColumnWidthContext`; root layout renders a centred column; all module-level `Dimensions.get` removed; swipe cards sized from column and available height (library card style and thresholds overridden); profile/user grids 2–4 columns; sheets capped at 560 px; compact header under 400 px |
+
+Tests: backend 54/54 integration tests; AI engine 5/5; frontend typecheck clean; screenshots at 375 / 768 / 1440 px.
+
+## [C] Still open
+- **Full CSP** (`script-src`) not added: the map iframe uses `srcdoc`, which inherits the page CSP and needs an inline script; needs a nonce/hash approach or moving the map page to a static file.
+- **D3** least-privileged DB role, **D4** off-site backups.
+- WebP uploads lose EXIF orientation (rare: phone cameras produce JPEG).
+- Uploads now depend on the AI engine being up (fail closed by design).
+- Suggested `CODING_STANDARDS.md` rule (needs approval): use `useLayout()`, never `Dimensions.get` at module level.
+
