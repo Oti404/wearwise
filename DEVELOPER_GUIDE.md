@@ -83,20 +83,21 @@ CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main` an
 - an AI image build that waits for `/health` to report `ready: true`
 
 ## Deployment
-Production runs on a single small server with `docker-compose.yml` + `docker-compose.prod.yml`:
-- the images are built by GitHub Actions (`publish-images.yml`, on every push to `main`) and published to GHCR, so the server only pulls them
-- Caddy terminates HTTPS for the domain and forwards to nginx
-- Postgres is tuned for about 1 GB of RAM
+Production runs at **https://wearwise.otnielcodes.com** on a shared ARM64 server (Oracle A1, 1 vCPU, 6 GB RAM)
+that hosts several projects behind one central Caddy. The server's setup lives in the private `otnielcodes-infra`
+repository; this repo only ships images and `deploy/compose.server.yml`.
 
-**Step-by-step guide (Google Cloud e2-micro, `wearwise.otnielcodes.com`): [deploy/README.md](./deploy/README.md).**
+- On every push to `main`, `.github/workflows/deploy.yml` builds the three images for `linux/arm64` on a native ARM
+  runner (with the LFS model checkpoint), publishes them to GHCR as `:<sha>` and `:latest`, and sends the SHA plus
+  `deploy/compose.server.yml` to the server over SSH.
+- The SSH key can only run this project's deploy command. The server validates the compose file (no published ports,
+  no builds, no host mounts, only allowed images), pulls the images and waits until every service is healthy.
+- Only the frontend (nginx) is reachable by the central Caddy, as `wearwise-frontend:8080`. Backend, AI engine and
+  database stay on the project's internal network. Caddy adds the security headers (HSTS, CSP `frame-ancestors`,
+  `X-Frame-Options`, `Permissions-Policy`).
+- Secrets live only on the server, in `/srv/projects/wearwise/app.env` (template: `deploy/app.env.example`).
 
-| Script | Purpose |
-|---|---|
-| `deploy/setup.sh <domain>` | One-time server setup: swap, Docker, clone, `.env` with random secrets, start, nightly backup |
-| `deploy/update.sh` | Pull the latest images and restart (migrations run automatically) |
-| `deploy/backup.sh` | `pg_dump` + uploads archive into `/var/backups/wearwise`, 7 days kept |
-
-To try the production setup locally, tag local images with their GHCR names and set `DOMAIN=localhost`, `CADDY_HTTP_PORT=8081` and `CADDY_HTTPS_PORT=8443`. Caddy then issues a locally trusted certificate.
+Day-to-day details (logs, rollback, maintenance page, demo data): [deploy/README.md](./deploy/README.md).
 
 ## Git workflow
 - Branches: `main` (released), `develop` (integration), plus `feat/`, `fix/`, `chore/`, `hotfix/` branches; squash-merge into `develop`.

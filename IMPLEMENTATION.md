@@ -351,3 +351,29 @@ Tests: backend 54/54 integration tests; AI engine 5/5; frontend typecheck clean;
 - Uploads now depend on the AI engine being up (fail closed by design).
 - Suggested `CODING_STANDARDS.md` rule (needs approval): use `useLayout()`, never `Dimensions.get` at module level.
 
+
+## Step 7 — Move hosting to the otnielcodes server (2026-11-30) [C]
+Context: all projects now run on one shared server (Oracle A1, **ARM64**, 1 OCPU, 6 GB RAM) with a central
+Caddy and a server-side deploy flow (private repo `otnielcodes-infra`). DNS `*.otnielcodes.com` already points
+there, so `wearwise.otnielcodes.com` reaches the new server. **No data transfer**: the database starts empty.
+
+### Proposed changes (branch `chore/oracle-hosting`, squash-merged to `main`)
+| # | File(s) | Change |
+|---|---|---|
+| 1 | `deploy/compose.server.yml` (new), `deploy/app.env.example` (new) | Server-only stack: GHCR images tagged with the commit SHA, secrets from `app.env`, **no published ports**. `db`, `ai-engine` and `backend` only on the internal network; `frontend` also joins the shared `caddy_default` network (alias `wearwise-frontend`). Tuned for 1 vCPU: `OMP_NUM_THREADS=1`, `AI_MAX_CONCURRENCY=1`, `DB_POOL_MAX=5`, `TRUST_PROXY=2`; the low-memory Postgres settings are kept. |
+| 2 | `frontend/Dockerfile`, `frontend/deploy/nginx.conf`, `docker-compose.yml` | nginx runs **non-root on 8080**; it proxies `/api` to the alias `wearwise-backend` instead of `backend` (on the shared network another project also has a service named `backend`, and Docker DNS could resolve to it); `charset utf-8`. Local compose: port mapping to 8080 and the same alias. |
+| 3 | `.github/workflows/deploy.yml` (new) replaces `publish-images.yml` | Build the three images for **linux/arm64** on a native ARM runner (LFS checkout for the model), push `:<sha>` and `:latest`, then deploy over SSH with a key that can only run this project's deploy command. |
+| 4 | remove `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/setup.sh`, `deploy/update.sh`, `deploy/backup.sh`; rewrite `deploy/README.md`; update `README.md`, `DEVELOPER_GUIDE.md` | The Google Cloud single-VM setup is replaced. Its security headers move unchanged to the central Caddy site. |
+| 5 | `otnielcodes-infra` (other repo) | `pgvector/pgvector` allow-listed for this project only; Caddy site with the same headers and an 8 MB body limit; deploy health wait raised to 300 s. |
+
+### Edge cases / risks
+- **ARM64**: torch 2.10 has CPU wheels for aarch64. The first image build is slow (~10–15 min).
+- **1 vCPU** (e2-micro had 2 shared): AI inference is slower; estimate ~1–1.5 s per image, concurrency limited to 1.
+- Startup chain db → ai-engine (models load) → backend → frontend can exceed 3 min, hence the 300 s wait.
+- Nightly backups from `deploy/backup.sh` go away with the VM setup; off-site backups (**D4**) stay open and will be done centrally.
+- An existing Google Cloud VM, if still running, no longer receives traffic and can be stopped.
+
+### Verification (Definition of Done)
+No application code changes, so typecheck and integration tests are unaffected (CI runs them). Locally:
+`docker compose up -d --build` → all services healthy; the server compose passes the server's validator.
+On the server: first deploy behind the maintenance page, check from inside, then go live.
