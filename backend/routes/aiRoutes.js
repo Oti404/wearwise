@@ -5,7 +5,7 @@ const multer = require('multer');
 const aiController = require('../controllers/aiController');
 const verifyToken = require('../middlewares/verifyToken');
 const AppError = require('../middlewares/AppError');
-const { uploadLimiter } = require('../config/rateLimit');
+const { uploadLimiter, aiUserLimiter } = require('../config/rateLimit');
 const { maxUploadBytes } = require('../config/storage');
 
 const upload = multer({
@@ -27,6 +27,6 @@ const singleImage = (req, res, next) => {
 };
 
 // POST /ai/analyze – protected: inference is CPU-heavy, so only signed-in users may trigger it.
-router.post('/ai/analyze', verifyToken, uploadLimiter, singleImage, aiController.analyzeImage);
+router.post('/ai/analyze', verifyToken, uploadLimiter, aiUserLimiter, singleImage, aiController.analyzeImage);
 
 module.exports = router;
