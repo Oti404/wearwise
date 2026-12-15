@@ -11,6 +11,12 @@ The whole stack is self-hosted with Docker. It uses no external services except 
 | [`ai_engine/`](./ai_engine/README.md) | Python, FastAPI, PyTorch (CPU), CLIP | Clothing detection and suggestions |
 | database | PostgreSQL 16 + pgvector | Runs as a container |
 
+## Screenshots
+
+| Log in | Sign up | Swipe feed | Discover users | Profile |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/login.png" width="170" alt="Log in screen"> | <img src="docs/screenshots/register.png" width="170" alt="Sign up screen"> | <img src="docs/screenshots/feed.png" width="170" alt="Swipe feed with a listing card"> | <img src="docs/screenshots/network.png" width="170" alt="Discover users and trending wardrobes"> | <img src="docs/screenshots/profile.png" width="170" alt="Seller profile and wardrobe"> |
+
 ## Quick start
 
 Requirements: Docker with Compose, and **Git LFS** (the AI model checkpoint is stored in LFS).
